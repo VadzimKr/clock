@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Который час</title>
+<style>
+:root{
+  --bg:#f5f2ea; --card:#ffffff; --ink:#1d2433; --muted:#6b7385; --line:#d8d2c4;
+  --face:#fffdf7; --tick:#4a5265;
+  --hour:#1d2433; --minute:#3f6fd8; --accent:#3f6fd8;
+  --ok:#1f9d55; --ok-soft:rgba(31,157,85,.16);
+  --bad:#d64545; --hour-soft:rgba(63,111,216,.20);
+  --btn:#ece7da; --btn-ink:#1d2433;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15181f; --card:#1e222c; --ink:#eef0f5; --muted:#9aa2b4; --line:#343a48;
+    --face:#232835; --tick:#c4cad8; --hour:#eef0f5; --minute:#7fa2ff; --accent:#7fa2ff;
+    --ok:#3ccf7d; --ok-soft:rgba(60,207,125,.18); --bad:#ff6b6b; --hour-soft:rgba(127,162,255,.22);
+    --btn:#2b3140; --btn-ink:#eef0f5;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15181f; --card:#1e222c; --ink:#eef0f5; --muted:#9aa2b4; --line:#343a48;
+  --face:#232835; --tick:#c4cad8; --hour:#eef0f5; --minute:#7fa2ff; --accent:#7fa2ff;
+  --ok:#3ccf7d; --ok-soft:rgba(60,207,125,.18); --bad:#ff6b6b; --hour-soft:rgba(127,162,255,.22);
+  --btn:#2b3140; --btn-ink:#eef0f5;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.app{max-width:640px;margin:0 auto;padding:14px 16px 24px;display:flex;flex-direction:column;align-items:center;gap:10px}
+header{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:20px;margin:0}
+.score{font-size:14px;color:var(--muted)}
+.score b{color:var(--ink)}
+.seg{display:flex;background:var(--btn);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--btn-ink);padding:6px 10px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer}
+.seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
+.task{width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 16px;text-align:center}
+.task .label{font-size:14px;color:var(--muted)}
+.task .time{font-size:52px;font-weight:700;letter-spacing:1px;line-height:1.1;font-variant-numeric:tabular-nums}
+.task .hint{font-size:13px;color:var(--muted);min-height:1.2em}
+body[data-status="correct"] .task .time{color:var(--ok)}
+body[data-status="correct"] .task{border-color:var(--ok);background:var(--ok-soft)}
+
+svg#clock{width:min(92vw,58vh,500px);height:auto;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+svg#clock.dragging{cursor:grabbing}
+#face{fill:var(--face);stroke:var(--ink);stroke-width:4}
+.tick{stroke:var(--tick);stroke-width:1.2}
+.tick.big{stroke-width:3}
+.num{fill:var(--ink);font-size:19px;font-weight:600;text-anchor:middle;dominant-baseline:central}
+.hand line{stroke-linecap:round}
+.hand.hour line{stroke:var(--hour);stroke-width:9}
+.hand.minute line{stroke:var(--minute);stroke-width:5}
+.hand.active line{filter:drop-shadow(0 0 4px var(--accent))}
+#cap{fill:var(--ink)}
+#hourWedge{fill:var(--hour-soft)}
+#minWedge{fill:var(--ok-soft)}
+.ans line{stroke:var(--ok)}
+.ans.hour line{stroke-width:9}
+.ans.minute line{stroke-width:5}
+.mlabel{fill:var(--ok);font-size:12px;font-weight:700;text-anchor:middle;dominant-baseline:central}
+
+/* верно — всё зелёное */
+svg.correct #face{stroke:var(--ok);fill:var(--ok-soft)}
+svg.correct .hand line{stroke:var(--ok)}
+svg.correct #cap{fill:var(--ok)}
+/* неверно — ответ ученика бледно-красный */
+svg.wrong .hand line{stroke:var(--bad);opacity:.35}
+
+.caption{min-height:2.6em;text-align:center;font-size:17px;line-height:1.3;max-width:560px}
+.caption.ok{color:var(--ok);font-weight:700;font-size:22px}
+.countdown{min-height:1.2em;font-size:14px;color:var(--muted)}
+.controls{display:flex;gap:10px;width:100%;justify-content:center}
+.controls button{font:inherit;font-size:17px;border:0;border-radius:12px;padding:12px 16px;cursor:pointer;background:var(--btn);color:var(--btn-ink)}
+.controls button.main{background:var(--accent);color:#fff;font-weight:700;min-width:150px}
+.controls button:disabled{opacity:.4;cursor:default}
+.dots{display:flex;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--line);border:2px solid transparent}
+.dot.correct{background:var(--ok)}
+.dot.wrong{background:var(--bad)}
+.dot.cur{border-color:var(--ink)}
+</style>
+</head>
+<body data-status="pending">
+<div class="app">
+  <header>
+    <h1>Который час?</h1>
+    <div class="seg" id="mode">
+      <button data-mode="12">a.m./p.m.</button>
+      <button data-mode="24">24 часа</button>
+      <button data-mode="mixed" class="on">Вперемешку</button>
+    </div>
+    <div class="score">Верно: <b id="scoreOk">0</b> из <b id="scoreTotal">0</b></div>
+  </header>
+
+  <div class="task">
+    <div class="label">Поставь стрелки на время:</div>
+    <div class="time" id="time">--:--</div>
+    <div class="hint" id="hint"></div>
+  </div>
+
+  <svg id="clock" viewBox="-165 -165 330 330" aria-label="Циферблат">
+    <circle id="face" r="132"/>
+    <path id="minWedge" d=""/>
+    <path id="hourWedge" d=""/>
+    <g id="ticks"></g>
+    <g id="nums"></g>
+    <g id="mlabels"></g>
+    <g id="ansMin" class="ans minute" style="display:none"><line x1="0" y1="14" x2="0" y2="-104"/></g>
+    <g id="ansHour" class="ans hour" style="display:none"><line x1="0" y1="12" x2="0" y2="-64"/></g>
+    <g id="userMin" class="hand minute"><line x1="0" y1="14" x2="0" y2="-104"/></g>
+    <g id="userHour" class="hand hour"><line x1="0" y1="12" x2="0" y2="-64"/></g>
+    <circle id="cap" r="7"/>
+  </svg>
+
+  <div class="caption" id="caption"></div>
+  <div class="countdown" id="countdown"></div>
+
+  <div class="controls">
+    <button id="back">← Назад</button>
+    <button id="answer" class="main">Ответить</button>
+    <button id="fwd">Вперёд →</button>
+  </div>
+  <div class="dots" id="dots"></div>
+</div>
+
+<script>
+(() => {
+  const HOUR_LEN = 64, MAX_TASKS = 5, HOUR_TOL = 6; // допуск часовой стрелки, градусы
+  const $ = id => document.getElementById(id);
+  const svg = $('clock');
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = {
+    userHour: $('userHour'), userMin: $('userMin'), ansHour: $('ansHour'), ansMin: $('ansMin'),
+    hourWedge: $('hourWedge'), minWedge: $('minWedge'), mlabels: $('mlabels'),
+    time: $('time'), hint: $('hint'), caption: $('caption'), countdown: $('countdown'),
+    back: $('back'), answer: $('answer'), fwd: $('fwd'), dots: $('dots'),
+    scoreOk: $('scoreOk'), scoreTotal: $('scoreTotal')
+  };
+
+  // ---------- циферблат ----------
+  const polar = (r, a) => { const rad = (a - 90) * Math.PI / 180; return [r * Math.cos(rad), r * Math.sin(rad)]; };
+  for (let i = 0; i < 60; i++) {
+    const big = i % 5 === 0;
+    const [x1, y1] = polar(big ? 114 : 121, i * 6), [x2, y2] = polar(128, i * 6);
+    const l = document.createElementNS(NS, 'line');
+    l.setAttribute('x1', x1); l.setAttribute('y1', y1); l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+    l.setAttribute('class', 'tick' + (big ? ' big' : ''));
+    $('ticks').appendChild(l);
+  }
+  for (let n = 1; n <= 12; n++) {
+    const [x, y] = polar(98, n * 30);
+    const t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', x); t.setAttribute('y', y); t.setAttribute('class', 'num'); t.textContent = n;
+    $('nums').appendChild(t);
+  }
+
+  // ---------- утилиты ----------
+  const pad = n => String(n).padStart(2, '0');
+  const setRot = (g, a) => g.setAttribute('transform', `rotate(${a})`);
+  const angDiff = (a, b) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return Math.min(d, 360 - d); };
+  const hourAngle = t => ((t.h % 12) + t.m / 60) * 30;
+  const dial = n => (n % 12 === 0 ? 12 : n % 12);
+  const plural = (n, one, few, many) => {
+    const n100 = Math.abs(n) % 100, n10 = n100 % 10;
+    if (n100 > 10 && n100 < 20) return many;
+    if (n10 > 1 && n10 < 5) return few;
+    if (n10 === 1) return one;
+    return many;
+  };
+  const wedge = (r, a1, a2) => {
+    if (a2 - a1 < 0.01) return '';
+    const [x1, y1] = polar(r, a1), [x2, y2] = polar(r, a2);
+    return `M0 0 L${x1} ${y1} A${r} ${r} 0 ${a2 - a1 > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
+  };
+  const fmtTime = t => t.fmt === '24'
+    ? `${pad(t.h)}:${pad(t.m)}`
+    : `${dial(t.h)}:${pad(t.m)} ${t.h < 12 ? 'a.m.' : 'p.m.'}`;
+
+  // ---------- состояние ----------
+  const state = { tasks: [], idx: -1, auto: true, busy: false, timer: null, token: 0, mode: 'mixed', ok: 0, total: 0 };
+  const cur = () => state.tasks[state.idx];
+
+  function makeTask() {
+    const prev = cur();
+    let h, m;
+    do { h = Math.floor(Math.random() * 24); m = Math.floor(Math.random() * 12) * 5; }
+    while (prev && prev.h === h && prev.m === m);
+    const fmt = state.mode === 'mixed' ? (Math.random() < 0.5 ? '12' : '24') : state.mode;
+    return { h, m, fmt, userH: 0, userM: 0, status: 'pending', counted: false };
+  }
+
+  function goNew() {
+    cancelCountdown();
+    state.tasks.push(makeTask());
+    while (state.tasks.length > MAX_TASKS) state.tasks.shift();
+    state.idx = state.tasks.length - 1;
+    state.auto = true;
+    render();
+  }
+
+  // ---------- отрисовка ----------
+  function clearSolution() {
+    el.ansHour.style.display = 'none'; el.ansMin.style.display = 'none';
+    el.hourWedge.setAttribute('d', ''); el.minWedge.setAttribute('d', '');
+    el.mlabels.innerHTML = '';
+  }
+  function addLabel(k) {
+    const [x, y] = polar(148, k * 30);
+    const t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', x); t.setAttribute('y', y); t.setAttribute('class', 'mlabel');
+    t.textContent = '+' + k * 5;
+    el.mlabels.appendChild(t);
+  }
+  function drawSolutionStatic(t) {
+    const base = (t.h % 12) * 30, fin = hourAngle(t);
+    el.ansHour.style.display = ''; setRot(el.ansHour, fin);
+    el.hourWedge.setAttribute('d', wedge(76, base, fin));
+    el.ansMin.style.display = ''; setRot(el.ansMin, t.m * 6);
+    el.minWedge.setAttribute('d', wedge(130, 0, t.m * 6));
+    for (let k = 1; k <= t.m / 5; k++) addLabel(k);
+  }
+  function setCaption(text, ok) {
+    el.caption.textContent = text;
+    el.caption.className = 'caption' + (ok ? ' ok' : '');
+  }
+
+  function render(animating) {
+    const t = cur();
+    el.time.textContent = fmtTime(t);
+    el.hint.textContent = t.fmt === '12' ? 'a.m. — до полудня, p.m. — после полудня' : '24-часовой формат';
+    setRot(el.userHour, t.userH); setRot(el.userMin, t.userM);
+    document.body.dataset.status = t.status;
+    svg.classList.toggle('correct', t.status === 'correct');
+    svg.classList.toggle('wrong', t.status === 'wrong');
+    clearSolution();
+    if (t.status === 'pending') setCaption('Перетащи стрелки и нажми «Ответить»');
+    else if (t.status === 'correct') setCaption('Верно! 🎉', true);
+    else if (!animating) { drawSolutionStatic(t); setCaption(`Правильно так: ${fmtTime(t)}`); }
+    updateControls();
+  }
+
+  function updateControls() {
+    const t = cur(), last = state.tasks.length - 1;
+    el.back.disabled = state.idx <= 0;
+    el.fwd.disabled = state.idx === last && t.status === 'pending';
+    el.answer.textContent = t.status === 'pending' ? 'Ответить' : 'Ещё раз';
+    el.answer.disabled = state.busy;
+    el.scoreOk.textContent = state.ok; el.scoreTotal.textContent = state.total;
+    el.dots.innerHTML = '';
+    state.tasks.forEach((tk, i) => {
+      const d = document.createElement('div');
+      d.className = 'dot ' + tk.status + (i === state.idx ? ' cur' : '');
+      el.dots.appendChild(d);
+    });
+  }
+
+  // ---------- анимация ----------
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const ease = p => p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+  function tween(ms, fn, token) {
+    return new Promise(resolve => {
+      const t0 = performance.now();
+      const step = now => {
+        if (token !== state.token) return resolve();
+        const p = Math.min(1, (now - t0) / ms);
+        fn(ease(p));
+        if (p < 1) setTimeout(() => step(performance.now()), 16); else resolve();
+      };
+      step(performance.now());
+    });
+  }
+  function cancelAnim() { state.token++; state.busy = false; }
+
+  async function playSolution(t) {
+    const token = ++state.token;
+    const alive = () => token === state.token;
+    state.busy = true; updateControls();
+
+    const h12 = t.h % 12, base = h12 * 30, fin = hourAngle(t);
+    // 1. часы
+    let hourText;
+    if (t.fmt === '24' && (t.h >= 13 || t.h === 0))
+      hourText = t.h === 0
+        ? '0 часов (полночь) — на циферблате это 12. Часовая стрелка начинает с 12'
+        : `${t.h} ${plural(t.h, 'час', 'часа', 'часов')} − 12 = ${dial(t.h)}. Часовая стрелка начинает с ${dial(t.h)}`;
+    else
+      hourText = `${dial(t.h)} ${plural(dial(t.h), 'час', 'часа', 'часов')} — часовая стрелка начинает с ${dial(t.h)}`;
+    setCaption(hourText);
+    el.ansHour.style.display = ''; setRot(el.ansHour, base);
+    await sleep(1600); if (!alive()) return;
+
+    if (t.m > 0) {
+      setCaption(`Прошло ещё ${t.m} мин — часовая стрелка сдвигается от ${dial(h12)} к ${dial(h12 + 1)} (${t.m} из 60)`);
+      await tween(1800, p => {
+        const a = base + (fin - base) * p;
+        setRot(el.ansHour, a); el.hourWedge.setAttribute('d', wedge(76, base, a));
+      }, token);
+      if (!alive()) return;
+      await sleep(1200); if (!alive()) return;
+    }
+
+    // 2. минуты
+    setCaption('Минуты считаем от 12, каждое деление между цифрами — 5 минут');
+    el.ansMin.style.display = ''; setRot(el.ansMin, 0);
+    await sleep(1400); if (!alive()) return;
+    if (t.m === 0) {
+      setCaption('0 минут — минутная стрелка стоит ровно на 12');
+      await sleep(1200); if (!alive()) return;
+    }
+    for (let k = 1; k <= t.m / 5; k++) {
+      const a0 = (k - 1) * 30;
+      setCaption(`+${k * 5} минут`);
+      await tween(500, p => {
+        const a = a0 + 30 * p;
+        setRot(el.ansMin, a); el.minWedge.setAttribute('d', wedge(130, 0, a));
+      }, token);
+      if (!alive()) return;
+      addLabel(k);
+      await sleep(350); if (!alive()) return;
+    }
+    setCaption(`Правильно так: ${fmtTime(t)}`);
+    state.busy = false; updateControls();
+    return true;
+  }
+
+  // ---------- автопереход ----------
+  function cancelCountdown() {
+    clearTimeout(state.timer); state.timer = null; el.countdown.textContent = '';
+  }
+  function startCountdown() {
+    let n = 3;
+    const tick = () => {
+      if (n === 0) { el.countdown.textContent = ''; goNew(); return; }
+      el.countdown.textContent = `Новая задача через ${n}…`;
+      n--; state.timer = setTimeout(tick, 1000);
+    };
+    tick();
+  }
+
+  // ---------- кнопки ----------
+  async function onAnswer() {
+    const t = cur();
+    if (state.busy) return;
+    if (t.status !== 'pending') { // «Ещё раз»
+      cancelCountdown(); cancelAnim();
+      t.status = 'pending';
+      render(); return;
+    }
+    const userMin = Math.round(t.userM / 6) % 60;
+    const ok = userMin === t.m && angDiff(t.userH, hourAngle(t)) <= HOUR_TOL;
+    if (!t.counted) { t.counted = true; state.total++; if (ok) state.ok++; }
+    t.status = ok ? 'correct' : 'wrong';
+    const isNewest = state.idx === state.tasks.length - 1;
+    cancelAnim();
+    render(!ok);
+    if (!ok) { const done = await playSolution(t); if (!done) return; }
+    if (isNewest && state.auto && cur() === t) startCountdown();
+  }
+
+  el.answer.addEventListener('click', onAnswer);
+  el.back.addEventListener('click', () => {
+    if (state.idx <= 0) return;
+    cancelCountdown(); cancelAnim();
+    state.auto = false;
+    state.idx--; render();
+  });
+  el.fwd.addEventListener('click', () => {
+    cancelCountdown(); cancelAnim();
+    state.auto = true;
+    if (state.idx < state.tasks.length - 1) { state.idx++; render(); }
+    else if (cur().status !== 'pending') goNew();
+  });
+  document.querySelectorAll('#mode button').forEach(b => b.addEventListener('click', () => {
+    state.mode = b.dataset.mode;
+    document.querySelectorAll('#mode button').forEach(x => x.classList.toggle('on', x === b));
+    const t = cur();
+    if (t.status === 'pending' && state.mode !== 'mixed') { t.fmt = state.mode; render(); }
+  }));
+
+  // ---------- перетаскивание стрелок ----------
+  let drag = null;
+  function pointer(e) {
+    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return { a: (Math.atan2(p.x, -p.y) * 180 / Math.PI + 360) % 360, r: Math.hypot(p.x, p.y) };
+  }
+  function applyDrag(a) {
+    const t = cur();
+    if (drag === 'min') { t.userM = (Math.round(a / 6) * 6) % 360; setRot(el.userMin, t.userM); }
+    else { t.userH = (Math.round(a * 2) / 2) % 360; setRot(el.userHour, t.userH); }
+  }
+  svg.addEventListener('pointerdown', e => {
+    const t = cur();
+    if (!t || t.status !== 'pending' || state.busy) return;
+    const { a, r } = pointer(e);
+    if (r < 10 || r > 165) return;
+    const dH = angDiff(a, t.userH), dM = angDiff(a, t.userM);
+    if (dH < 18 && dM < 18) drag = r > HOUR_LEN + 6 ? 'min' : 'hour';
+    else drag = dM < dH ? 'min' : 'hour';
+    (drag === 'min' ? el.userMin : el.userHour).classList.add('active');
+    svg.classList.add('dragging');
+    svg.setPointerCapture(e.pointerId);
+    applyDrag(a);
+    e.preventDefault();
+  });
+  svg.addEventListener('pointermove', e => { if (drag) applyDrag(pointer(e).a); });
+  const endDrag = () => {
+    drag = null; svg.classList.remove('dragging');
+    el.userMin.classList.remove('active'); el.userHour.classList.remove('active');
+  };
+  svg.addEventListener('pointerup', endDrag);
+  svg.addEventListener('pointercancel', endDrag);
+
+  goNew();
+})();
+</script>
+</body>
+</html>
